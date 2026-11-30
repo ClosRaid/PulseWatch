@@ -36,7 +36,7 @@ FAKE_DNS = {
 }
 
 
-# --- test doubles -----------------------------------------------------------
+# --- тестовые объекты --------------------------------------------------------
 
 
 class _Stream(httpx.AsyncByteStream):
@@ -92,7 +92,7 @@ class _Upstream:
         return self.handler(request)
 
 
-# --- fixtures ---------------------------------------------------------------
+# --- фикстуры ----------------------------------------------------------------
 
 
 @pytest.fixture(autouse=True)
@@ -190,7 +190,7 @@ async def _check(checker, url=URL, timeout=5, expected=200):
     )
 
 
-# --- checker: status --------------------------------------------------------
+# --- проверка: статус --------------------------------------------------------
 
 
 async def test_up_when_status_matches_expected(checker):
@@ -240,7 +240,7 @@ async def test_response_time_is_measured(checker, upstream):
     assert result.response_time_ms >= 90
 
 
-# --- checker: failures ------------------------------------------------------
+# --- проверка: ошибки --------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -350,7 +350,7 @@ async def test_down_when_all_addresses_fail(checker, upstream):
     assert len(upstream.requests) == 2
 
 
-# --- checker: request shape -------------------------------------------------
+# --- проверка: параметры запроса --------------------------------------------
 
 
 async def test_connects_to_validated_address_and_keeps_host(checker, upstream):
@@ -393,7 +393,7 @@ async def test_request_timeout_comes_from_monitor_settings(checker, upstream):
     }
 
 
-# --- checker: response size -------------------------------------------------
+# --- проверка: размер ответа -------------------------------------------------
 
 
 async def test_large_response_is_not_downloaded_completely(checker, upstream):
@@ -408,7 +408,7 @@ async def test_large_response_is_not_downloaded_completely(checker, upstream):
     assert stream.closed
 
 
-# --- checker: redirects -----------------------------------------------------
+# --- проверка: перенаправления ----------------------------------------------
 
 
 async def test_follows_relative_redirect(checker, upstream):
@@ -522,7 +522,7 @@ async def test_redirect_without_location_is_the_final_response(checker, upstream
     assert result.http_status_code == 302
 
 
-# --- secrets ----------------------------------------------------------------
+# --- секретные данные --------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -557,7 +557,7 @@ def test_http_libraries_are_not_logged_verbosely():
         configure_logging("WARNING")
 
 
-# --- endpoint ---------------------------------------------------------------
+# --- API-маршрут -------------------------------------------------------------
 
 
 async def test_check_endpoint_returns_and_stores_up_result(
@@ -724,3 +724,142 @@ async def test_check_does_not_log_url_secrets(client, alice, caplog):
     assert "checked: UP" in caplog.text
     assert SECRET not in caplog.text
     assert SECRET not in response.text
+
+
+# --- история проверок, статистика монитора и обзорная панель -----------------
+
+
+async def _insert_check(session_factory, monitor_id, status, response_time, checked_at):
+    async with session_factory() as session:
+        check = MonitorCheck(
+            monitor_id=uuid.UUID(monitor_id),
+            status=status,
+            http_status_code=200 if status == "UP" else 503,
+            response_time_ms=response_time,
+            error_message=None if status == "UP" else "upstream error",
+            checked_at=checked_at,
+        )
+        session.add(check)
+        await session.commit()
+        return check
+
+
+async def test_history_paginates_and_sorts_by_checked_at(client, alice, session_factory):
+    from datetime import UTC, datetime, timedelta
+
+    monitor = await _create_monitor(client, alice)
+    start = datetime.now(UTC)
+    await _insert_check(session_factory, monitor["id"], "UP", 100, start)
+    await _insert_check(session_factory, monitor["id"], "DOWN", 200, start + timedelta(seconds=1))
+    await _insert_check(session_factory, monitor["id"], "UP", 300, start + timedelta(seconds=2))
+
+    newest = await client.get(
+        f"{MONITORS_URL}/{monitor['id']}/checks?limit=2&offset=0&order=desc",
+        headers=alice,
+    )
+    assert newest.status_code == 200
+    assert newest.json()["total"] == 3
+    assert newest.json()["limit"] == 2
+    assert [item["response_time_ms"] for item in newest.json()["items"]] == [300, 200]
+
+    oldest = await client.get(
+        f"{MONITORS_URL}/{monitor['id']}/checks?limit=1&offset=1&order=asc",
+        headers=alice,
+    )
+    assert oldest.status_code == 200
+    assert [item["response_time_ms"] for item in oldest.json()["items"]] == [200]
+
+
+async def test_history_rejects_invalid_pagination(client, alice):
+    monitor = await _create_monitor(client, alice)
+    assert (await client.get(
+        f"{MONITORS_URL}/{monitor['id']}/checks?limit=0", headers=alice
+    )).status_code == 422
+    assert (await client.get(
+        f"{MONITORS_URL}/{monitor['id']}/checks?order=sideways", headers=alice
+    )).status_code == 422
+
+
+async def test_monitor_stats_calculate_uptime_and_average(client, alice, session_factory):
+    from datetime import UTC, datetime, timedelta
+
+    monitor = await _create_monitor(client, alice)
+    start = datetime.now(UTC)
+    await _insert_check(session_factory, monitor["id"], "UP", 100, start)
+    await _insert_check(session_factory, monitor["id"], "UP", 200, start + timedelta(seconds=1))
+    await _insert_check(session_factory, monitor["id"], "DOWN", 300, start + timedelta(seconds=2))
+
+    response = await client.get(f"{MONITORS_URL}/{monitor['id']}/stats", headers=alice)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total_checks"] == 3
+    assert body["up_checks"] == 2
+    assert body["down_checks"] == 1
+    assert body["uptime_percentage"] == 66.67
+    assert body["average_response_time_ms"] == 200
+    assert body["current_status"] == "DOWN"
+    assert body["last_checked_at"]
+
+
+async def test_empty_monitor_stats_return_unknown_and_zero(client, alice):
+    monitor = await _create_monitor(client, alice)
+
+    response = await client.get(f"{MONITORS_URL}/{monitor['id']}/stats", headers=alice)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total_checks"] == 0
+    assert body["up_checks"] == 0
+    assert body["down_checks"] == 0
+    assert body["uptime_percentage"] == 0
+    assert body["average_response_time_ms"] is None
+    assert body["last_checked_at"] is None
+    assert body["current_status"] == "UNKNOWN"
+
+
+async def test_dashboard_aggregates_only_current_users_monitors(
+    client, alice, bob, session_factory
+):
+    from datetime import UTC, datetime
+
+    own = await _create_monitor(client, alice, name="own")
+    await _create_monitor(client, alice, name="empty")
+    foreign = await _create_monitor(client, bob, name="foreign")
+    now = datetime.now(UTC)
+    from datetime import timedelta
+    await _insert_check(session_factory, own["id"], "UP", 100, now)
+    await _insert_check(session_factory, own["id"], "DOWN", 300, now + timedelta(seconds=1))
+
+    response = await client.get("/api/v1/dashboard", headers=alice)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total_monitors"] == 2
+    assert body["up_monitors"] == 0
+    assert body["down_monitors"] == 1
+    assert body["unknown_monitors"] == 1
+    assert body["average_response_time_ms"] == 200
+    assert body["uptime_percentage"] == 50
+
+    bob_dashboard = await client.get("/api/v1/dashboard", headers=bob)
+    assert bob_dashboard.json()["total_monitors"] == 1
+    assert bob_dashboard.json()["unknown_monitors"] == 1
+
+
+async def test_history_and_stats_hide_foreign_monitor(client, alice, bob):
+    monitor = await _create_monitor(client, alice)
+
+    history = await client.get(
+        f"{MONITORS_URL}/{monitor['id']}/checks", headers=bob
+    )
+    stats = await client.get(
+        f"{MONITORS_URL}/{monitor['id']}/stats", headers=bob
+    )
+
+    assert history.status_code == 404
+    assert stats.status_code == 404
+
+
+async def test_dashboard_requires_authentication(client):
+    assert (await client.get("/api/v1/dashboard")).status_code == 401

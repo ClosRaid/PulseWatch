@@ -1,11 +1,13 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser, get_http_checker
 from app.core.exceptions import MonitorNotFoundError, UnsafeUrlError
 from app.db.session import get_session
+from app.schemas.analytics import MonitorChecksPage, MonitorStatsRead
+from app.repositories.analytics import AnalyticsRepository
 from app.schemas.monitor import MonitorCreate, MonitorRead, MonitorUpdate
 from app.schemas.monitor_check import MonitorCheckRead
 from app.services.http_checker import HttpChecker
@@ -139,3 +141,78 @@ async def check_monitor(
     except MonitorNotFoundError:
         raise _not_found() from None
     return MonitorCheckRead.model_validate(check)
+
+
+@router.get(
+    "/{monitor_id}/checks",
+    response_model=MonitorChecksPage,
+    responses={**_UNAUTHORIZED, **_NOT_FOUND},
+)
+async def list_monitor_checks(
+    monitor_id: uuid.UUID,
+    current_user: CurrentUser,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    order: str = Query(default="desc", pattern="^(asc|desc)$"),
+    session: AsyncSession = Depends(get_session),
+) -> MonitorChecksPage:
+    try:
+        await MonitorService(session).get(current_user, monitor_id)
+    except MonitorNotFoundError:
+        raise _not_found() from None
+    items, total = await AnalyticsRepository(session).list_checks(
+        monitor_id, limit=limit, offset=offset, order=order
+    )
+    return MonitorChecksPage(
+        items=[MonitorCheckRead.model_validate(item) for item in items],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.post(
+    "/{monitor_id}/checks",
+    response_model=MonitorChecksPage,
+    responses={**_UNAUTHORIZED, **_NOT_FOUND},
+)
+async def list_monitor_checks_post(
+    monitor_id: uuid.UUID,
+    current_user: CurrentUser,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    order: str = Query(default="desc", pattern="^(asc|desc)$"),
+    session: AsyncSession = Depends(get_session),
+) -> MonitorChecksPage:
+    """Return monitor check history using the POST contract exposed in Swagger."""
+    try:
+        await MonitorService(session).get(current_user, monitor_id)
+    except MonitorNotFoundError:
+        raise _not_found() from None
+    items, total = await AnalyticsRepository(session).list_checks(
+        monitor_id, limit=limit, offset=offset, order=order
+    )
+    return MonitorChecksPage(
+        items=[MonitorCheckRead.model_validate(item) for item in items],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/{monitor_id}/stats",
+    response_model=MonitorStatsRead,
+    responses={**_UNAUTHORIZED, **_NOT_FOUND},
+)
+async def get_monitor_stats(
+    monitor_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: AsyncSession = Depends(get_session),
+) -> MonitorStatsRead:
+    try:
+        await MonitorService(session).get(current_user, monitor_id)
+    except MonitorNotFoundError:
+        raise _not_found() from None
+    stats = await AnalyticsRepository(session).monitor_stats(monitor_id)
+    return MonitorStatsRead.model_validate(stats)

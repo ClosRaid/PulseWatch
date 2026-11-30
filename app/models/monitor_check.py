@@ -31,7 +31,7 @@ class MonitorCheck(Base):
     __tablename__ = "monitor_checks"
     __table_args__ = (
         CheckConstraint("status IN ('UP', 'DOWN')", name="status_valid"),
-        Index("ix_monitor_checks_monitor_id_checked_at", "monitor_id", "checked_at"),
+        Index("ix_monitor_checks_monitor_id_checked_at", "monitor_id", "checked_at", "id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

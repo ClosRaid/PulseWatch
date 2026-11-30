@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     debug: bool = False
     log_level: str = "INFO"
     api_v1_prefix: str = "/api/v1"
+    cors_origins: list[str] = Field(
+        default=["http://localhost:5173", "http://127.0.0.1:5173"]
+    )
 
     postgres_user: str
     postgres_password: str
@@ -26,6 +29,12 @@ class Settings(BaseSettings):
 
     jwt_secret: SecretStr
     access_token_expire_minutes: int = Field(default=30, ge=1)
+
+    # Воркер проверок (``python -m app.worker``).
+    worker_poll_interval_seconds: float = Field(default=5.0, gt=0)
+    worker_max_concurrency: int = Field(default=10, ge=1)
+    worker_batch_size: int = Field(default=20, ge=1)
+    worker_shutdown_timeout_seconds: float = Field(default=30.0, ge=0)
 
     @field_validator("jwt_secret")
     @classmethod

@@ -95,8 +95,8 @@ def _ensure_public_hostname(hostname: str) -> None:
         raise UnsafeUrlError("Single-label host names are not allowed")
     top_label = labels[-1]
     if top_label.isdigit() or top_label.startswith("0x"):
-        # Shorthand IPv4 forms such as "127.1" or "0x7f.1" are resolved by the
-        # operating system as addresses, so they are rejected outright.
+        # Сокращённые формы IPv4, например «127.1» или «0x7f.1», операционная система
+        # интерпретирует как IP-адреса, поэтому такие значения отклоняются.
         raise UnsafeUrlError("Numeric host names are not allowed")
 
 

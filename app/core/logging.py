@@ -12,7 +12,7 @@ def configure_logging(log_level: str) -> None:
     logging.getLogger("sqlalchemy.engine").setLevel(
         logging.INFO if level <= logging.DEBUG else logging.WARNING
     )
-    # httpx logs the full URL of every request at INFO, and monitored URLs may
-    # carry secrets in the query string.
+    # httpx записывает полный URL каждого запроса на уровне INFO, а URL мониторов могут
+    # содержать секреты в строке запроса.
     for name in ("httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)

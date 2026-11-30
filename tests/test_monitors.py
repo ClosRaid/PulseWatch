@@ -97,7 +97,7 @@ async def _create(client, headers, **overrides) -> dict:
     return response.json()
 
 
-# --- create -----------------------------------------------------------------
+# --- создание монитора -------------------------------------------------------
 
 
 async def test_create_monitor_with_defaults(client, alice):
@@ -208,7 +208,7 @@ async def test_create_rejects_unresolvable_host(client, alice):
     assert response.json()["detail"][0]["loc"] == ["body", "url"]
 
 
-# --- list / get -------------------------------------------------------------
+# --- список и получение монитора --------------------------------------------
 
 
 async def test_list_returns_only_own_monitors(client, alice, bob):
@@ -263,7 +263,7 @@ async def test_get_with_invalid_id_returns_422(client, alice):
     assert response.status_code == 422
 
 
-# --- update / enable / disable ----------------------------------------------
+# --- изменение, включение и отключение --------------------------------------
 
 
 async def test_patch_updates_only_given_fields(client, alice):
@@ -370,7 +370,7 @@ async def test_patch_unknown_monitor_returns_404(client, alice):
     assert response.status_code == 404
 
 
-# --- delete -----------------------------------------------------------------
+# --- удаление монитора -------------------------------------------------------
 
 
 async def test_delete_own_monitor(client, alice):
@@ -401,7 +401,7 @@ async def test_delete_unknown_monitor_returns_404(client, alice):
     assert response.status_code == 404
 
 
-# --- authentication ---------------------------------------------------------
+# --- авторизация -------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
