@@ -36,7 +36,7 @@ FAKE_DNS = {
 }
 
 
-# --- test doubles -----------------------------------------------------------
+# --- тестовые объекты --------------------------------------------------------
 
 
 class _Stream(httpx.AsyncByteStream):
@@ -92,7 +92,7 @@ class _Upstream:
         return self.handler(request)
 
 
-# --- fixtures ---------------------------------------------------------------
+# --- фикстуры ----------------------------------------------------------------
 
 
 @pytest.fixture(autouse=True)
@@ -190,7 +190,7 @@ async def _check(checker, url=URL, timeout=5, expected=200):
     )
 
 
-# --- checker: status --------------------------------------------------------
+# --- проверка: статус --------------------------------------------------------
 
 
 async def test_up_when_status_matches_expected(checker):
@@ -240,7 +240,7 @@ async def test_response_time_is_measured(checker, upstream):
     assert result.response_time_ms >= 90
 
 
-# --- checker: failures ------------------------------------------------------
+# --- проверка: ошибки --------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -350,7 +350,7 @@ async def test_down_when_all_addresses_fail(checker, upstream):
     assert len(upstream.requests) == 2
 
 
-# --- checker: request shape -------------------------------------------------
+# --- проверка: параметры запроса --------------------------------------------
 
 
 async def test_connects_to_validated_address_and_keeps_host(checker, upstream):
@@ -393,7 +393,7 @@ async def test_request_timeout_comes_from_monitor_settings(checker, upstream):
     }
 
 
-# --- checker: response size -------------------------------------------------
+# --- проверка: размер ответа -------------------------------------------------
 
 
 async def test_large_response_is_not_downloaded_completely(checker, upstream):
@@ -408,7 +408,7 @@ async def test_large_response_is_not_downloaded_completely(checker, upstream):
     assert stream.closed
 
 
-# --- checker: redirects -----------------------------------------------------
+# --- проверка: перенаправления ----------------------------------------------
 
 
 async def test_follows_relative_redirect(checker, upstream):
@@ -522,7 +522,7 @@ async def test_redirect_without_location_is_the_final_response(checker, upstream
     assert result.http_status_code == 302
 
 
-# --- secrets ----------------------------------------------------------------
+# --- секретные данные --------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -557,7 +557,7 @@ def test_http_libraries_are_not_logged_verbosely():
         configure_logging("WARNING")
 
 
-# --- endpoint ---------------------------------------------------------------
+# --- API-маршрут -------------------------------------------------------------
 
 
 async def test_check_endpoint_returns_and_stores_up_result(
@@ -726,7 +726,7 @@ async def test_check_does_not_log_url_secrets(client, alice, caplog):
     assert SECRET not in response.text
 
 
-# --- history, monitor statistics and dashboard -------------------------------
+# --- история проверок, статистика монитора и обзорная панель -----------------
 
 
 async def _insert_check(session_factory, monitor_id, status, response_time, checked_at):

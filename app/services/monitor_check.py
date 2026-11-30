@@ -27,8 +27,8 @@ class MonitorCheckService:
         timeout_seconds = monitor.timeout_seconds
         expected_status_code = monitor.expected_status_code
 
-        # The request can take up to ``timeout_seconds``; do not hold a pooled
-        # database connection while waiting for it.
+        # Запрос может выполняться до ``timeout_seconds``; не удерживаем соединение
+        # из пула базы данных на всё время ожидания ответа.
         await self._session.rollback()
 
         result = await self._checker.check(
@@ -46,6 +46,6 @@ class MonitorCheckService:
         )
         await self._session.commit()
 
-        # The URL is deliberately left out of the log: it may contain secrets.
+        # URL намеренно не записывается в журнал: он может содержать секретные данные.
         logger.info("Monitor %s checked: %s", monitor_id, result.status.value)
         return check

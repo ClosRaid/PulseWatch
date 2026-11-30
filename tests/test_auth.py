@@ -76,7 +76,7 @@ def _encode(payload: dict, secret: str | None = None) -> str:
     return jwt.encode(payload, key, algorithm="HS256")
 
 
-# --- password hashing -------------------------------------------------------
+# --- хеширование паролей -----------------------------------------------------
 
 
 async def test_password_hash_is_argon2id_and_verifiable():
@@ -88,7 +88,7 @@ async def test_password_hash_is_argon2id_and_verifiable():
     assert await verify_password("wrong-password", password_hash) is False
 
 
-# --- registration -----------------------------------------------------------
+# --- регистрация -------------------------------------------------------------
 
 
 async def test_register_creates_user_without_exposing_password(client):
@@ -157,7 +157,7 @@ async def test_register_rejects_invalid_email(client):
     assert response.status_code == 422
 
 
-# --- login ------------------------------------------------------------------
+# --- вход в систему ----------------------------------------------------------
 
 
 async def test_login_returns_bearer_access_token(client):
@@ -204,7 +204,7 @@ async def test_login_with_unknown_email_returns_same_error_as_wrong_password(cli
     assert response.json()["detail"] == "Invalid email or password"
 
 
-# --- current user / protected endpoints -------------------------------------
+# --- текущий пользователь и защищённые маршруты -----------------------------
 
 
 async def test_me_returns_current_user(client):

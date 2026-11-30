@@ -31,8 +31,8 @@ class AuthService:
 
     async def authenticate(self, *, email: str, password: str) -> User:
         user = await self._users.get_by_email(email)
-        # Hash is verified even for unknown emails so response time does not
-        # reveal whether an account exists.
+        # Хеш проверяется даже для неизвестного адреса, чтобы время ответа не позволяло
+        # определить, существует ли учётная запись.
         password_hash = user.password_hash if user else await dummy_password_hash()
         is_valid = await verify_password(password, password_hash)
         if user is None or not is_valid:

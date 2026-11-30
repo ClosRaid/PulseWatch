@@ -336,7 +336,7 @@ async def test_loop_checks_a_monitor_when_its_time_comes(
     assert len(upstream.requests) == 1
 
 
-# --- next_check_at ----------------------------------------------------------
+# --- время следующей проверки -----------------------------------------------
 
 
 async def test_next_check_is_scheduled_after_a_successful_check(
@@ -462,7 +462,7 @@ async def test_second_worker_does_not_start_a_check_that_is_running(
     assert len(await _stored_checks(session_factory)) == 1
 
 
-# --- конкурентность ---------------------------------------------------------
+# --- параллельное выполнение ------------------------------------------------
 
 
 async def test_running_checks_never_exceed_max_concurrency(
@@ -513,7 +513,7 @@ async def test_batch_size_limits_how_many_monitors_are_claimed_at_once(
     assert await scheduler.tick() == 0
 
 
-# --- медленные проверки и ошибки --------------------------------------------
+# --- медленные проверки и обработка ошибок ----------------------------------
 
 
 async def test_slow_check_is_stored_as_down(session_factory, scheduler, upstream):
@@ -692,7 +692,7 @@ async def test_loop_stops_promptly_when_idle(session_factory, checker):
     await asyncio.wait_for(runner, timeout=2)
 
 
-# --- настройки --------------------------------------------------------------
+# --- настройки ---------------------------------------------------------------
 
 
 def test_worker_settings_defaults():

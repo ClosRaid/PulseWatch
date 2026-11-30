@@ -19,7 +19,7 @@ from app.core.exceptions import UnsafeUrlError, UrlResolutionError
 from app.core.url_safety import ValidatedTarget, ensure_url_is_safe
 from app.models.monitor_check import CheckStatus
 
-# Only the start of a response body is read; the rest is dropped with the connection.
+# Читается только начало тела ответа; остальная часть отбрасывается при закрытии соединения.
 MAX_RESPONSE_BYTES = 64 * 1024
 MAX_REDIRECTS = 5
 
@@ -111,13 +111,13 @@ class HttpChecker:
     async def _fetch_status(
         self, url: str, timeout_seconds: float, expected_status_code: int
     ) -> int:
-        # A monitor that expects a 3xx code wants to see the redirect itself.
+        # Если монитор ожидает код 3xx, ему нужно получить сам ответ с перенаправлением.
         follow_redirects = not 300 <= expected_status_code <= 399
         current_url = url
 
         for hop in range(MAX_REDIRECTS + 1):
-            # Every hop is validated again, right before the request, so a
-            # redirect can never lead to an internal address.
+            # Каждый адрес перенаправления повторно проверяется непосредственно перед запросом,
+            # поэтому перенаправление не сможет привести к внутреннему адресу.
             try:
                 target = await ensure_url_is_safe(current_url)
             except UrlResolutionError:
@@ -170,7 +170,7 @@ class HttpChecker:
                     request, stream=True, follow_redirects=False
                 )
             except httpx.ConnectError:
-                # Try the next validated address, e.g. when IPv6 is unreachable.
+                # Пробуем следующий проверенный адрес, например если IPv6 недоступен.
                 if index == len(addresses) - 1:
                     raise
         raise RuntimeError("Validated target has no addresses")
