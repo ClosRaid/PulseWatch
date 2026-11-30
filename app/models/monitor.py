@@ -6,6 +6,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Uuid,
@@ -48,6 +49,9 @@ class Monitor(Base):
             f"AND expected_status_code <= {MAX_STATUS_CODE}",
             name="expected_status_code_range",
         ),
+        # Позволяет воркеру находить мониторы, которым пора проверяться,
+        # без полного сканирования таблицы.
+        Index("ix_monitors_is_active_next_check_at", "is_active", "next_check_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -67,6 +71,15 @@ class Monitor(Base):
         nullable=False,
         default=True,
         server_default=true(),
+    )
+    # Момент (UTC), начиная с которого воркер может запустить следующую проверку.
+    # Новый монитор проверяется сразу; воркер сдвигает это время вперёд при захвате
+    # монитора и ещё раз после завершения проверки.
+    next_check_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        server_default=func.now(),
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

@@ -2,67 +2,111 @@
 
 Сервис мониторинга доступности сайтов и API.
 
-## Запуск
+## Быстрый запуск через Docker Compose
 
-1. Скопируйте `.env.example` в `.env`, задайте локальный пароль PostgreSQL и длинный `JWT_SECRET`. Файл `.env` в репозиторий не входит.
-2. Запустите приложение и базу:
+Требуется установленный Docker Desktop с поддержкой Docker Compose.
+
+Из корневой папки проекта (там, где находится `docker-compose.yml`) выполни:
 
 ```bash
-docker compose up --build
+docker compose up -d
 ```
 
-3. Откройте Swagger UI: http://localhost:8000/docs
-4. Проверьте состояние: http://localhost:8000/api/v1/health
+Compose соберёт frontend и backend, запустит PostgreSQL, применит миграции Alembic, поднимет API, фоновый Worker и frontend.
 
-Контейнер API подключается к PostgreSQL по имени сервиса `postgres`. Для команд с хоста `.env` указывает `POSTGRES_HOST=localhost` и порт `5432`.
+Открой:
 
-## Миграции Alembic
+- Frontend: http://localhost:5173
+- Swagger API: http://localhost:8000/docs
+- Health check: http://localhost:8000/api/v1/health
 
-**Важно:** команда `alembic upgrade head`, запущенная из Windows/PowerShell, подключается к PostgreSQL на `localhost:5432` (настройки в `.env`). Если PostgreSQL не запущен или порт не слушается, возникает `ConnectionRefusedError: [WinError 1225]`. Это ошибка подключения, а не ошибка миграции.
+Остановка:
 
-### Вариант 1 — PostgreSQL в Docker, Alembic с Windows
+```bash
+docker compose down
+```
 
-Из корня проекта, где находится `docker-compose.yml`:
+Просмотр логов всех сервисов:
 
-```powershell
-docker compose up -d --wait postgres
+```bash
+docker compose logs -f
+```
+
+Логи конкретного сервиса:
+
+```bash
+docker compose logs -f frontend
+docker compose logs -f api
+docker compose logs -f worker
+docker compose logs -f postgres
+```
+
+Пересборка после изменения исходного кода:
+
+```bash
+docker compose up -d --build
+```
+
+Данные PostgreSQL сохраняются в Docker volume `postgres_data` и не удаляются при обычном `docker compose down`. Для полного удаления данных БД потребуется отдельная команда `docker compose down -v`.
+
+### Переменные окружения
+
+Для локального MVP Compose имеет безопасные для локальной разработки значения по умолчанию, поэтому `.env` не обязателен. Чтобы задать собственные параметры, скопируй `.env.example` в `.env` и измени значения.
+
+Перед развёртыванием вне локальной машины обязательно задай собственные `POSTGRES_PASSWORD` и `JWT_SECRET` (не менее 32 символов). Значение JWT по умолчанию предназначено только для локального запуска.
+
+## Как frontend обращается к API
+
+В Docker frontend отдаётся Nginx. Браузер отправляет API-запросы на тот же origin (`http://localhost:5173/api/...`), а Nginx проксирует их во внутренний сервис `api:8000`.
+
+Это устраняет междоменные запросы между `localhost:5173` и `localhost:8000` в Docker-режиме. В режиме локальной разработки через Vite frontend использует `frontend/.env.local` с адресом `http://localhost:8000/api/v1`; FastAPI разрешает origins `http://localhost:5173` и `http://127.0.0.1:5173`.
+
+## Локальная разработка без Docker
+
+### Backend
+
+Установи зависимости Python и настрой `.env`:
+
+```bash
+pip install -r requirements.txt
 alembic upgrade head
+uvicorn app.main:app --reload
 ```
 
-`--wait` дождётся готовности контейнера PostgreSQL. Для запуска команд с хоста в `.env` должны быть `POSTGRES_HOST=localhost` и `POSTGRES_PORT=5432`.
+Для локального backend в `.env` укажи параметры подключения к PostgreSQL, доступной с хоста (`POSTGRES_HOST=localhost`, `POSTGRES_PORT=5432`).
 
-Если порт `5432` занят локальным PostgreSQL, остановите локальную службу или согласованно измените внешний порт в `.env` и `docker-compose.yml`.
+### Frontend
 
-### Вариант 2 — миграция внутри Docker
-
-```powershell
-docker compose up -d --wait postgres
-docker compose up -d --build api
-docker compose exec api alembic upgrade head
+```bash
+cd frontend
+npm ci
 ```
 
-Внутри контейнера API адрес базы должен быть `POSTGRES_HOST=postgres` и `POSTGRES_PORT=5432` (это уже задано в `docker-compose.yml`).
+Создай `frontend/.env.local` на основе `frontend/.env.example`, затем:
 
-### Создание миграции
-
-После изменения моделей:
-
-```powershell
-alembic revision --autogenerate -m "message"
-alembic upgrade head
+```bash
+npm run dev
 ```
 
-URL базы Alembic берёт из переменных окружения через `app.core.config`, а не из `alembic.ini`.
+Открой http://localhost:5173.
 
 ## Авторизация
 
-Пароль хранится как хеш Argon2id. Клиент получает JWT access token.
+Пароль хранится на backend в виде хеша Argon2id. Клиент получает JWT access token.
 
 - `POST /api/v1/auth/register` — регистрация
 - `POST /api/v1/auth/login` — вход, в ответе `access_token`
 - `GET /api/v1/auth/me` — текущий пользователь, заголовок `Authorization: Bearer <access_token>`
 
-Перед первым запуском API примените миграции: `alembic upgrade head` или `docker compose exec api alembic upgrade head`.
+Frontend хранит access token в `localStorage`; пароль не сохраняется на клиенте и не запрашивается из API.
+
+## Миграции Alembic
+
+При запуске контейнера `api` миграции автоматически выполняются командой `alembic upgrade head` до запуска Uvicorn. Для ручного запуска:
+
+```bash
+docker compose exec api alembic upgrade head
+```
 
 ## Тесты
 
